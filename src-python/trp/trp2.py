@@ -26,6 +26,11 @@ class BaseSchema(m.Schema):
     """
     SKIP_VALUES = set([None])
 
+    # We want to allow loading even if there are new keys not handled by  the schema
+    # https://github.com/aws-samples/amazon-textract-response-parser/issues/192
+    class Meta:
+        unknown = m.EXCLUDE
+
     @m.post_dump
     def remove_skip_values(self, data, many, pass_many=False):
         return {
