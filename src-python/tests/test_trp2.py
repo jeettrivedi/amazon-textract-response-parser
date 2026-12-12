@@ -1105,3 +1105,31 @@ def test_create_geometry_from_blocks(caplog):
     no_geometry = t_document.find_block_by_id(id="5c860e58-deb4-4c24-8282-2394a2c535c0")
     assert no_geometry
     assert not t_document.create_geometry_from_blocks([no_geometry])
+
+
+@pytest.mark.parametrize("select_target, unknown_key", [
+    pytest.param(lambda r: r["Blocks"][1]["Geometry"], "RotationAngle", id="geometry_rotation_angle_issue_192"),
+    pytest.param(lambda r: r["Blocks"][1]["Geometry"], "NotInSchema", id="geometry"),
+    pytest.param(lambda r: r["Blocks"][1]["Geometry"]["BoundingBox"], "NotInSchema", id="bounding_box"),
+    pytest.param(lambda r: r["Blocks"][1]["Geometry"]["Polygon"][0], "NotInSchema", id="polygon_point"),
+    pytest.param(lambda r: r["Blocks"][1], "NotInSchema", id="block"),
+    pytest.param(lambda r: r["Blocks"][1]["Relationships"][0], "NotInSchema", id="relationship"),
+    pytest.param(lambda r: r["DocumentMetadata"], "NotInSchema", id="document_metadata"),
+])
+def test_load_ignores_keys_unknown_to_schema(json_response, select_target, unknown_key):
+    """
+    Textract adds keys to its responses over time, e. g. Geometry.RotationAngle
+    (https://github.com/aws-samples/amazon-textract-response-parser/issues/192).
+    A key the schema does not declare must not make loading fail, at any nesting level.
+    """
+    select_target(json_response)[unknown_key] = 0.0
+
+    t_document: t2.TDocument = t2.TDocumentSchema().load(json_response)    # type: ignore
+
+    assert len(t_document.blocks) == 110
+    line = t_document.blocks[1]
+    assert line.text == "Applicant iInformation"
+    assert line.geometry.bounding_box.left == 0.03002910688519478
+    assert line.geometry.polygon[0].x == 0.03002910688519478
+    assert line.relationships[0].ids == ["56167d2b-7edd-451c-9d21-5a4dd132847f", "7b175d1f-47b2-40bf-aa06-059cdc7a1f32"]
+    assert t_document.document_metadata.pages == 1
